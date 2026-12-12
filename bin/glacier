@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Glacier Protocol CLI.
+
+Usage: glacier <demo|bench>
+
+  demo   Small deposit / advance / calve / drill walkthrough on the core.
+  bench  Run the benchmark, write bench/results.json, print the table.
+
+Exit codes: 0 success, 2 usage error, 1 runtime error (including a
+missing Glacier core -- this CLI never fabricates a walkthrough or
+benchmark numbers without the real core).
+
+Simulation only; illustrative costs, not vendor quotes. See SPEC.md.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+USAGE = "usage: glacier <demo|bench>"
+
+
+def _load_glacier_class():
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    try:
+        from glacier.core import Glacier
+    except ImportError as exc:
+        raise RuntimeError(
+            "glacier core not found (glacier/core.py); refusing to "
+            f"fabricate a demo without it. Import error: {exc}"
+        ) from exc
+    return Glacier
+
+
+def _drill_line(result: dict) -> str:
+    if not result["found"]:
+        return f"  drill {result['chunk_id']}: not found in the moraine index"
+    return (
+        f"  drill {result['chunk_id']}: state={result['state']} "
+        f"depth={result['depth_m']:.0f}m position={result['position_m']:.0f}m "
+        f"latency={result['latency_hours']:.2f}h "
+        f"cost=${result['retrieval_cost_usd']:.2f}"
+    )
+
+
+def run_demo() -> int:
+    Glacier = _load_glacier_class()
+    glacier = Glacier()
+    tick = 0
+
+    print("Glacier Protocol demo (simulation, illustrative costs)")
+    print("\nDepositing three chunks onto the firn:")
+    for chunk_id, size_gb in [
+        ("photo-archive-001", 12.5),
+        ("db-backup-2026-01", 48.0),
+        ("legal-hold-007", 3.25),
+    ]:
+        chunk = glacier.deposit(chunk_id, size_gb, tick=tick)
+        print(f"  deposited {chunk.chunk_id}: {chunk.size_gb} GB, "
+              f"state={chunk.state}")
+
+    print("\nDrilling fresh firn is fast and shallow:")
+    print(_drill_line(glacier.drill_core("photo-archive-001", tick=tick)))
+
+    print("\nAdvancing 6 ticks: firn compacts into ice and flows downstream.")
+    glacier.advance(6)
+    tick += 6
+    print(f"  stats: {glacier.stats()}")
+    print("Drilling ice means a deeper, slower, pricier core:")
+    print(_drill_line(glacier.drill_core("photo-archive-001", tick=tick)))
+
+    print("\nAdvancing until the front calves chunks into the iceberg pool:")
+    while tick < 80:
+        glacier.advance(1)
+        tick += 1
+        states = {entry.state for entry in glacier.moraine().values()}
+        if states == {"calved"}:
+            break
+    print(f"  after {tick} ticks: {glacier.stats()}")
+    print("Calved chunks sit in the iceberg pool -- moderate to retrieve:")
+    print(_drill_line(glacier.drill_core("legal-hold-007", tick=tick)))
+
+    print("\nThe moraine index keeps metadata debris for every chunk,")
+    print("even after calving:")
+    for entry in glacier.moraine().values():
+        print(f"  {entry.chunk_id}: state={entry.state} "
+              f"position={entry.position_m:.0f}m depth={entry.depth_m:.0f}m "
+              f"checksum={entry.checksum}")
+
+    print("\nUnknown ids are answered from the moraine, not guessed:")
+    print(_drill_line(glacier.drill_core("never-deposited", tick=tick)))
+
+    print(f"\nStorage cost for one month at current states: "
+          f"${glacier.storage_cost_usd(months=1.0):.4f}")
+    return 0
+
+
+def run_bench() -> int:
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    try:
+        from bench.benchmark import main as benchmark_main
+    except ImportError as exc:
+        raise RuntimeError(
+            f"benchmark module not found (bench/benchmark.py): {exc}"
+        ) from exc
+    return benchmark_main()
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) == 1 and argv[0] in ("-h", "--help"):
+        print(USAGE)
+        print(__doc__)
+        return 0
+    if len(argv) != 1 or argv[0] not in ("demo", "bench"):
+        print(USAGE, file=sys.stderr)
+        return 2
+    try:
+        if argv[0] == "demo":
+            return run_demo()
+        return run_bench()
+    except SystemExit as exc:
+        # e.g. the benchmark refusing to run without the core.
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except Exception as exc:  # CLI boundary: report, don't traceback.
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
