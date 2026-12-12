@@ -1,0 +1,140 @@
+{
+  "seed": 42,
+  "months": 36,
+  "objects": 600,
+  "total_gb": 3160.501,
+  "disaster_month": 30,
+  "note": "Simulation with illustrative cost constants, not vendor quotes. Mean/p95 latency are 0.0 when a policy had no retrievals.",
+  "patterns": {
+    "never": {
+      "hot": {
+        "total_cost_usd": 2616.8948,
+        "storage_cost_usd": 2616.8948,
+        "retrieval_cost_usd": 0.0,
+        "mean_latency_hours": 0.0,
+        "p95_latency_hours": 0.0,
+        "retrievals": 0
+      },
+      "tiered": {
+        "total_cost_usd": 364.0897,
+        "storage_cost_usd": 364.0897,
+        "retrieval_cost_usd": 0.0,
+        "mean_latency_hours": 0.0,
+        "p95_latency_hours": 0.0,
+        "retrievals": 0
+      },
+      "glacier": {
+        "total_cost_usd": 217.4425,
+        "storage_cost_usd": 217.4425,
+        "retrieval_cost_usd": 0.0,
+        "mean_latency_hours": 0.0,
+        "p95_latency_hours": 0.0,
+        "retrievals": 0
+      }
+    },
+    "cold": {
+      "hot": {
+        "total_cost_usd": 2616.8948,
+        "storage_cost_usd": 2616.8948,
+        "retrieval_cost_usd": 0.0,
+        "mean_latency_hours": 0.01,
+        "p95_latency_hours": 0.01,
+        "retrievals": 48
+      },
+      "tiered": {
+        "total_cost_usd": 368.6133,
+        "storage_cost_usd": 364.0897,
+        "retrieval_cost_usd": 4.5235,
+        "mean_latency_hours": 9.2692,
+        "p95_latency_hours": 12.0,
+        "retrievals": 48
+      },
+      "glacier": {
+        "total_cost_usd": 231.5891,
+        "storage_cost_usd": 217.4425,
+        "retrieval_cost_usd": 14.1466,
+        "mean_latency_hours": 8.3765,
+        "p95_latency_hours": 16.0,
+        "retrievals": 48
+      }
+    },
+    "warm": {
+      "hot": {
+        "total_cost_usd": 2616.8948,
+        "storage_cost_usd": 2616.8948,
+        "retrieval_cost_usd": 0.0,
+        "mean_latency_hours": 0.01,
+        "p95_latency_hours": 0.01,
+        "retrievals": 1093
+      },
+      "tiered": {
+        "total_cost_usd": 467.4528,
+        "storage_cost_usd": 364.0897,
+        "retrieval_cost_usd": 103.3631,
+        "mean_latency_hours": 10.0704,
+        "p95_latency_hours": 12.0,
+        "retrievals": 1093
+      },
+      "glacier": {
+        "total_cost_usd": 531.437,
+        "storage_cost_usd": 217.4425,
+        "retrieval_cost_usd": 313.9945,
+        "mean_latency_hours": 8.6935,
+        "p95_latency_hours": 16.0,
+        "retrievals": 1093
+      }
+    },
+    "hot": {
+      "hot": {
+        "total_cost_usd": 2616.8948,
+        "storage_cost_usd": 2616.8948,
+        "retrieval_cost_usd": 0.0,
+        "mean_latency_hours": 0.01,
+        "p95_latency_hours": 0.01,
+        "retrievals": 10779
+      },
+      "tiered": {
+        "total_cost_usd": 1386.3753,
+        "storage_cost_usd": 364.0897,
+        "retrieval_cost_usd": 1022.2856,
+        "mean_latency_hours": 10.0179,
+        "p95_latency_hours": 12.0,
+        "retrievals": 10779
+      },
+      "glacier": {
+        "total_cost_usd": 3307.531,
+        "storage_cost_usd": 217.4425,
+        "retrieval_cost_usd": 3090.0885,
+        "mean_latency_hours": 8.6516,
+        "p95_latency_hours": 16.0,
+        "retrievals": 10779
+      }
+    },
+    "disaster": {
+      "hot": {
+        "total_cost_usd": 2616.8948,
+        "storage_cost_usd": 2616.8948,
+        "retrieval_cost_usd": 0.0,
+        "mean_latency_hours": 0.01,
+        "p95_latency_hours": 0.01,
+        "retrievals": 496
+      },
+      "tiered": {
+        "total_cost_usd": 415.9945,
+        "storage_cost_usd": 364.0897,
+        "retrieval_cost_usd": 51.9048,
+        "mean_latency_hours": 12.0,
+        "p95_latency_hours": 12.0,
+        "retrievals": 496
+      },
+      "glacier": {
+        "total_cost_usd": 294.1473,
+        "storage_cost_usd": 217.4425,
+        "retrieval_cost_usd": 76.7048,
+        "mean_latency_hours": 3.0,
+        "p95_latency_hours": 3.0,
+        "retrievals": 496
+      }
+    }
+  }
+}
