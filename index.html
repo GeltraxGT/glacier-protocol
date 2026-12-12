@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glacier Protocol — slow data demo</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --bg:#eef4f7; --panel:#ffffff; --ink:#16303d; --muted:#4c6875;
+    --accent:#0e6e8c; --accent-ink:#ffffff; --line:#c7d8df; --warn:#8a5a00;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+       background:var(--bg);color:var(--ink);line-height:1.45}
+  header,main,footer{max-width:1080px;margin:0 auto;padding:0 20px}
+  header{padding-top:28px}
+  h1{font-size:2rem;margin:0 0 6px;letter-spacing:-.02em}
+  .lede{color:var(--muted);max-width:68ch;margin:0 0 10px}
+  .honest{display:inline-block;background:#fff6e0;border:1px solid #e3c878;color:var(--warn);
+          border-radius:6px;padding:4px 10px;font-weight:600;font-size:.9rem}
+  #loading{margin:24px 0;padding:18px;background:var(--panel);border:1px solid var(--line);
+           border-radius:10px;color:var(--muted)}
+  .stage{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+         padding:14px;margin:18px 0}
+  canvas{display:block;width:100%;height:auto;border-radius:8px;background:#dceef5}
+  canvas:focus-visible,button:focus-visible,select:focus-visible{
+    outline:3px solid var(--accent);outline-offset:2px}
+  .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:14px 0}
+  .controls label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;
+                  font-weight:600;color:var(--muted)}
+  button,select{font:inherit;padding:9px 14px;border-radius:8px;border:1px solid var(--line);
+                background:var(--panel);color:var(--ink);cursor:pointer}
+  button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);
+                 font-weight:600}
+  button:hover{filter:brightness(.97)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:14px 0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .card h2{font-size:1rem;margin:0 0 8px}
+  .big{font-size:1.7rem;font-weight:700;font-variant-numeric:tabular-nums}
+  .muted{color:var(--muted);font-size:.9rem}
+  #status-line{font-weight:600}
+  kbd{background:#e6eef2;border:1px solid var(--line);border-bottom-width:2px;
+      border-radius:4px;padding:0 5px;font-family:inherit;font-size:.85em}
+  footer{padding:10px 20px 34px;color:var(--muted);font-size:.9rem}
+  @media (prefers-reduced-motion: reduce){
+    *{animation:none !important;transition:none !important;scroll-behavior:auto !important}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Glacier Protocol</h1>
+  <p class="lede">Slow data, stored like ice. Fresh chunks land as <strong>firn</strong> (loose
+  snow, quick to reach), compact into deep <strong>ice</strong> as they flow downstream, and
+  eventually <strong>calve</strong> off the front into a berg pool. A <strong>moraine</strong> of
+  metadata debris stays behind in the index, so you can always find a chunk — retrieving it
+  means drilling a core, and depth costs time and money.</p>
+  <p><span class="honest">simulation — illustrative costs</span></p>
+</header>
+
+<main>
+  <div id="loading" role="status">Loading the glacier… carving the cross-section.</div>
+
+  <section class="stage" aria-label="Glacier cross-section">
+    <canvas id="glacier-canvas" width="1000" height="460" tabindex="0"
+      aria-label="Animated glacier cross-section. Use the controls below, or press D to deposit, A to advance time, C to drill the selected chunk, and bracket keys to change selection."></canvas>
+
+    <div class="controls">
+      <button id="deposit-btn" class="primary" type="button">Deposit chunk</button>
+      <button id="advance-btn" type="button">Advance time (1 tick)</button>
+      <label for="chunk-select">Selected chunk
+        <select id="chunk-select"></select>
+      </label>
+      <button id="drill-btn" type="button">Drill core</button>
+      <label for="pattern-toggle">Access pattern
+        <select id="pattern-toggle">
+          <option value="never">Never accessed</option>
+          <option value="cold" selected>Cold (0.2% / month)</option>
+          <option value="warm">Warm (5% / month)</option>
+          <option value="hot">Hot (50% / month)</option>
+          <option value="disaster">Disaster (80% at tick 30)</option>
+        </select>
+      </label>
+      <button id="reset-btn" type="button">Reset</button>
+    </div>
+
+    <p id="status-line" role="status" aria-live="polite">Status: glacier ready.</p>
+    <p class="muted">Keyboard: <kbd>D</kbd> deposit · <kbd>A</kbd> advance ·
+       <kbd>C</kbd> drill selected · <kbd>[</kbd> / <kbd>]</kbd> change selection.</p>
+  </section>
+
+  <section class="grid" aria-label="Counters">
+    <div class="card">
+      <h2>Glacier cost so far</h2>
+      <div class="big" id="glacier-cost">$0.00</div>
+      <p class="muted">Storage by state (firn $0.010, ice $0.0012, calved $0.0020 per GB-month)
+         plus expected retrieval under the chosen access pattern.</p>
+    </div>
+    <div class="card">
+      <h2>Hot storage cost so far</h2>
+      <div class="big" id="hot-cost">$0.00</div>
+      <p class="muted">Same data at $0.023 per GB-month, retrieval effectively free and instant.
+         Glacier wins on cold data; hot data drilled often can erase the saving.</p>
+    </div>
+    <div class="card">
+      <h2>Glacier state, in words</h2>
+      <p id="state-summary">No chunks yet.</p>
+      <p class="muted" id="tick-summary">Tick 0.</p>
+    </div>
+    <div class="card">
+      <h2>Last drill-core readout</h2>
+      <p id="drill-readout">No core drilled yet. Select a chunk and press “Drill core”.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>Glacier Protocol is a simulation — illustrative costs, invented latency model, no real
+  storage. Constants mirror the reference core: firn compacts to ice after 3 ticks, ice flows
+  40 m per tick toward a front 1000 m downstream, depth caps at 400 m.</p>
+</footer>
+
+<script>
+"use strict";
+(function () {
+  var FIRN_TICKS = 3, FRONT_M = 1000, FLOW_ICE = 40, FLOW_FIRN = 12, COMPACT = 8, MAX_DEPTH = 400;
+  var RATE = { firn: 0.010, ice: 0.0012, calved: 0.0020 };
+  var RETRIEVAL_GB = { firn: 0.01, ice: 0.05, calved: 0.02 };
+  var DRILL_FEE = { firn: 0.02, ice: 0.10, calved: 0.05 };
+  var HOT_RATE = 0.023;
+  var PATTERN_P = { never: 0, cold: 0.002, warm: 0.05, hot: 0.5, disaster: 0 };
+  var SIZES = [48, 12, 120, 8, 64, 25, 200, 16, 90, 5];
+
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var canvas = document.getElementById("glacier-canvas");
+  var ctx = canvas.getContext("2d");
+  var els = {
+    loading: document.getElementById("loading"),
+    status: document.getElementById("status-line"),
+    select: document.getElementById("chunk-select"),
+    pattern: document.getElementById("pattern-toggle"),
+    glacierCost: document.getElementById("glacier-cost"),
+    hotCost: document.getElementById("hot-cost"),
+    stateSummary: document.getElementById("state-summary"),
+    tickSummary: document.getElementById("tick-summary"),
+    readout: document.getElementById("drill-readout")
+  };
+
+  var tick, chunks, counter, glacierTotal, hotTotal, drillAnim, splashes;
+
+  function makeChunk(sizeGb, age, position, depth) {
+    counter += 1;
+    var c = {
+      id: "chunk-" + String(counter).padStart(3, "0"),
+      size: sizeGb, depositedTick: tick - age, depth: depth, position: position,
+      state: age >= FIRN_TICKS ? "ice" : "firn", accesses: 0,
+      drawX: position, drawY: depth
+    };
+    if (position >= FRONT_M) { c.state = "calved"; c.position = FRONT_M; }
+    return c;
+  }
+
+  function reset() {
+    tick = 0; chunks = []; counter = 0; glacierTotal = 0; hotTotal = 0;
+    drillAnim = null; splashes = [];
+    // A glacier already in motion, so the first frame tells the story.
+    chunks.push(makeChunk(48, 0, 60, 4));
+    chunks.push(makeChunk(120, 2, 190, 16));
+    chunks.push(makeChunk(64, 6, 430, 64));
+    chunks.push(makeChunk(200, 11, 700, 120));
+    chunks.push(makeChunk(25, 17, 920, 168));
+    chunks.push(makeChunk(90, 24, FRONT_M, 210));
+    syncSelect(chunks[2].id);
+    setStatus("Status: glacier reset at tick 0 with 6 chunks — 2 firn, 3 ice, 1 calved berg.");
+    els.readout.textContent = "No core drilled yet. Select a chunk and press “Drill core”.";
+    updateCounters();
+    draw(performance.now());
+  }
+
+  function selected() {
+    for (var i = 0; i < chunks.length; i++) if (chunks[i].id === els.select.value) return chunks[i];
+    return chunks[0] || null;
+  }
+
+  function syncSelect(keepId) {
+    var current = keepId || els.select.value;
+    els.select.innerHTML = "";
+    chunks.forEach(function (c) {
+      var o = document.createElement("option");
+      o.value = c.id;
+      o.textContent = c.id + " — " + c.state + ", " + c.size + " GB";
+      els.select.appendChild(o);
+    });
+    if (chunks.some(function (c) { return c.id === current; })) els.select.value = current;
+  }
+
+  function setStatus(text) { els.status.textContent = text; }
+  function money(v) { return "$" + v.toFixed(2); }
+
+  function latencyHours(c) {
+    if (c.state === "firn") return 0.25 + c.depth / 100;
+    if (c.state === "ice") return 6 + c.depth / 20;
+    return 3.0;
+  }
+  function drillCost(c) { return c.size * RETRIEVAL_GB[c.state] + DRILL_FEE[c.state]; }
+
+  function updateCounters() {
+    els.glacierCost.textContent = money(glacierTotal);
+    els.hotCost.textContent = money(hotTotal);
+    var counts = { firn: 0, ice: 0, calved: 0 }, gb = 0;
+    chunks.forEach(function (c) { counts[c.state] += 1; gb += c.size; });
+    els.stateSummary.textContent =
+      counts.firn + " firn, " + counts.ice + " ice, " + counts.calved + " calved; " +
+      gb + " GB total; moraine index holds " + chunks.length + " entries (metadata kept " +
+      "even for calved chunks).";
+    els.tickSummary.textContent = "Tick " + tick + ". Access pattern: " +
+      els.pattern.options[els.pattern.selectedIndex].textContent + ".";
+    var verdict = glacierTotal < hotTotal
+      ? "Glacier is cheaper so far by " + money(hotTotal - glacierTotal) + "."
+      : glacierTotal > hotTotal
+        ? "Hot storage is cheaper so far by " + money(glacierTotal - hotTotal) +
+          " — drilling often erases the glacier saving."
+        : "Costs are tied so far; advance time to accumulate storage charges.";
+    els.tickSummary.textContent += " " + verdict;
+  }
+
+  function deposit() {
+    var size = SIZES[counter % SIZES.length];
+    var c = makeChunk(size, 0, 30 + (counter % 5) * 18, 2);
+    chunks.push(c);
+    syncSelect(c.id);
+    setStatus("Status: deposited " + c.id + " (" + size + " GB) as firn near the headwall. " +
+              "It compacts to ice after " + FIRN_TICKS + " ticks.");
+    updateCounters();
+  }
+
+  function advance() {
+    tick += 1;
+    var calvedNow = [], becameIce = [];
+    chunks.forEach(function (c) {
+      if (c.state === "calved") return;
+      var age = tick - c.depositedTick;
+      if (c.state === "firn" && age >= FIRN_TICKS) { c.state = "ice"; becameIce.push(c.id); }
+      c.depth = Math.min(MAX_DEPTH, c.depth + COMPACT);
+      c.position += (c.state === "ice" ? FLOW_ICE : FLOW_FIRN);
+      if (c.position >= FRONT_M) {
+        c.position = FRONT_M; c.state = "calved"; calvedNow.push(c.id);
+        if (!reduced) splashes.push({ x: xFor(c), t: performance.now() });
+      }
+    });
+    // One tick of storage charges, plus expected retrieval for the pattern.
+    var p = els.pattern.value === "disaster" ? (tick === 30 ? 0.8 : 0)
+                                             : PATTERN_P[els.pattern.value];
+    chunks.forEach(function (c) {
+      glacierTotal += c.size * RATE[c.state] + p * drillCost(c);
+      hotTotal += c.size * HOT_RATE;
+    });
+    syncSelect();
+    var notes = [];
+    if (becameIce.length) notes.push(becameIce.join(", ") + " compacted from firn to ice");
+    if (calvedNow.length) notes.push(calvedNow.join(", ") +
+      " calved off the front into the berg pool (moraine entry kept)");
+    setStatus("Status: advanced to tick " + tick + "." +
+      (notes.length ? " " + notes.join("; ") + "." : " Ice flowed downstream; nothing calved."));
+    updateCounters();
+  }
+
+  function drill() {
+    var c = selected();
+    if (!c) { setStatus("Status: nothing to drill — deposit a chunk first."); return; }
+    c.accesses += 1;
+    var lat = latencyHours(c), cost = drillCost(c);
+    glacierTotal += cost;
+    var words = c.state === "firn"
+      ? "shallow firn, so the core comes up fast"
+      : c.state === "ice"
+        ? "deep ice, so the drill is slow and the retrieval fee is the steepest"
+        : "a calved berg in the pool, moderate wait";
+    els.readout.textContent =
+      "Drilled " + c.id + " (" + c.state + ", " + c.size + " GB, depth " +
+      Math.round(c.depth) + " m, position " + Math.round(c.position) + " m downstream): " +
+      words + ". Latency about " + lat.toFixed(2) + " hours; retrieval cost " + money(cost) +
+      ". Access count for this chunk: " + c.accesses + ".";
+    setStatus("Status: core drilled for " + c.id + " — latency " + lat.toFixed(2) +
+              " hours, cost " + money(cost) + " (" + c.state + ").");
+    drillAnim = { chunk: c, start: performance.now(), dur: reduced ? 0 : 1400 };
+    updateCounters();
+  }
+
+  // ---- drawing -------------------------------------------------------------
+  var W = canvas.width, H = canvas.height;
+  var BED_Y = 392, SURFACE_HEAD_Y = 128, SURFACE_FRONT_Y = 218, FRONT_X = 812;
+  function surfaceY(x) { return SURFACE_HEAD_Y + (SURFACE_FRONT_Y - SURFACE_HEAD_Y) * (x / FRONT_X); }
+  function xFor(c) { return 46 + (Math.min(c.drawX, FRONT_M) / FRONT_M) * (FRONT_X - 46); }
+  function yFor(c) {
+    var x = xFor(c), top = surfaceY(x);
+    if (c.state === "calved") return 330 + (parseInt(c.id.slice(-3), 10) % 3) * 16;
+    return top + 26 + (c.drawY / MAX_DEPTH) * (BED_Y - top - 56);
+  }
+
+  function label(text, x, y, align) {
+    ctx.fillStyle = "#33586a"; ctx.font = "600 13px system-ui, sans-serif";
+    ctx.textAlign = align || "left"; ctx.fillText(text, x, y); ctx.textAlign = "left";
+  }
+
+  function draw(now) {
+    ctx.clearRect(0, 0, W, H);
+    // sky + headwall mountains
+    var sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, "#cfe7f2"); sky.addColorStop(1, "#eef7fa");
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#9db8c4";
+    ctx.beginPath(); ctx.moveTo(0, 150); ctx.lineTo(90, 52); ctx.lineTo(180, 150); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(110, 150); ctx.lineTo(215, 70); ctx.lineTo(310, 150); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath(); ctx.moveTo(66, 82); ctx.lineTo(90, 52); ctx.lineTo(114, 82);
+    ctx.lineTo(98, 74); ctx.lineTo(88, 84); ctx.lineTo(78, 74); ctx.closePath(); ctx.fill();
+
+    // water at the front
+    ctx.fillStyle = "#7fc3d9"; ctx.fillRect(FRONT_X, 316, W - FRONT_X, H - 316);
+    ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 2;
+    for (var wv = 0; wv < 4; wv++) {
+      ctx.beginPath();
+      for (var x = FRONT_X + 6; x < W - 6; x += 8)
+        ctx.lineTo(x, 330 + wv * 26 + Math.sin((x + now / 60 + wv * 40) / 26) * (reduced ? 0 : 2.5));
+      ctx.stroke();
+    }
+    label("berg pool", FRONT_X + 54, 306);
+
+    // ice body
+    var ice = ctx.createLinearGradient(0, SURFACE_HEAD_Y, 0, BED_Y);
+    ice.addColorStop(0, "#eaf6fb"); ice.addColorStop(.35, "#a9d6ea"); ice.addColorStop(1, "#4f96b8");
+    ctx.fillStyle = ice;
+    ctx.beginPath();
+    ctx.moveTo(0, SURFACE_HEAD_Y);
+    ctx.lineTo(FRONT_X, SURFACE_FRONT_Y);
+    ctx.lineTo(FRONT_X, BED_Y); ctx.lineTo(0, BED_Y); ctx.closePath(); ctx.fill();
+    // calving front cliff shading
+    ctx.fillStyle = "rgba(255,255,255,.45)"; ctx.fillRect(FRONT_X - 10, SURFACE_FRONT_Y, 10, 110);
+    label("calving front", FRONT_X - 118, SURFACE_FRONT_Y - 12);
+
+    // firn layer (top band)
+    ctx.fillStyle = "rgba(255,255,255,.88)";
+    ctx.beginPath();
+    ctx.moveTo(0, SURFACE_HEAD_Y); ctx.lineTo(FRONT_X, SURFACE_FRONT_Y);
+    ctx.lineTo(FRONT_X, SURFACE_FRONT_Y + 30); ctx.lineTo(0, SURFACE_HEAD_Y + 30);
+    ctx.closePath(); ctx.fill();
+    ctx.setLineDash([6, 5]); ctx.strokeStyle = "#7fa8ba"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(0, SURFACE_HEAD_Y + 30);
+    ctx.lineTo(FRONT_X, SURFACE_FRONT_Y + 30); ctx.stroke(); ctx.setLineDash([]);
+    label("firn layer — fresh, fast to drill", 24, SURFACE_HEAD_Y + 20);
+    label("deep ice — slow, cheap to keep", 300, 330);
+
+    // crevasses near the front
+    ctx.strokeStyle = "rgba(38,92,120,.55)"; ctx.lineWidth = 2;
+    [640, 700, 756].forEach(function (cx) {
+      var cy = surfaceY(cx);
+      ctx.beginPath(); ctx.moveTo(cx, cy + 6); ctx.lineTo(cx + 8, cy + 44);
+      ctx.lineTo(cx + 2, cy + 74); ctx.stroke();
+    });
+
+    // flow arrows
+    ctx.strokeStyle = "#1d6f8f"; ctx.fillStyle = "#1d6f8f"; ctx.lineWidth = 2.5;
+    [150, 330, 510, 680].forEach(function (ax, i) {
+      var ay = surfaceY(ax) + 86 + (i % 2) * 44;
+      var shift = reduced ? 0 : ((now / 28 + i * 22) % 26);
+      ctx.beginPath(); ctx.moveTo(ax + shift, ay); ctx.lineTo(ax + 34 + shift, ay); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ax + 34 + shift, ay);
+      ctx.lineTo(ax + 24 + shift, ay - 6); ctx.lineTo(ax + 24 + shift, ay + 6);
+      ctx.closePath(); ctx.fill();
+    });
+    label("ice flow →", 452, surfaceY(452) + 66);
+
+    // bedrock + moraine debris line
+    ctx.fillStyle = "#6b5d4f"; ctx.fillRect(0, BED_Y, W, H - BED_Y);
+    ctx.fillStyle = "#4c4036";
+    for (var mx = 8; mx < FRONT_X; mx += 17) {
+      var r = 3 + ((mx * 7) % 4);
+      ctx.beginPath(); ctx.arc(mx, BED_Y + 10 + ((mx * 13) % 9), r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = "#f3e9dc"; ctx.font = "600 13px system-ui, sans-serif";
+    ctx.fillText("moraine — metadata debris line (index kept after calving)", 24, BED_Y + 46);
+
+    // calving splashes
+    splashes = splashes.filter(function (s) { return now - s.t < 900; });
+    splashes.forEach(function (s) {
+      var k = (now - s.t) / 900;
+      ctx.strokeStyle = "rgba(255,255,255," + (1 - k) + ")"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(FRONT_X + 46, 322, 14 + k * 44, 5 + k * 10, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+
+    // chunks
+    var sel = selected();
+    chunks.forEach(function (c) {
+      if (reduced) { c.drawX = c.position; c.drawY = c.depth; }
+      else {
+        c.drawX += (c.position - c.drawX) * 0.06;
+        c.drawY += (c.depth - c.drawY) * 0.06;
+      }
+      var x = xFor(c), y = yFor(c);
+      var wdt = 34 + Math.min(30, c.size / 6), hgt = 22;
+      if (c.state === "calved") { x = FRONT_X + 52 + (parseInt(c.id.slice(-3), 10) % 2) * 58; }
+      ctx.fillStyle = c.state === "firn" ? "#ffffff"
+                    : c.state === "ice" ? "#dff2fa" : "#cdeffb";
+      ctx.strokeStyle = (sel && c.id === sel.id) ? "#b3540a" : "#2c6a86";
+      ctx.lineWidth = (sel && c.id === sel.id) ? 3.5 : 1.8;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x - wdt / 2, y - hgt / 2, wdt, hgt, 6);
+      else ctx.rect(x - wdt / 2, y - hgt / 2, wdt, hgt);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#16303d"; ctx.font = "700 10.5px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(c.id.replace("chunk-", "#") + " " + c.state, x, y + 3.5);
+      ctx.textAlign = "left";
+      c._x = x; c._y = y;
+    });
+
+    // drill animation: rig line down, core cylinder back up
+    if (drillAnim) {
+      var c = drillAnim.chunk;
+      var t = drillAnim.dur === 0 ? 1 : Math.min(1, (now - drillAnim.start) / drillAnim.dur);
+      var x = c._x || xFor(c), y = c._y || yFor(c);
+      var topY = c.state === "calved" ? 300 : surfaceY(Math.min(x, FRONT_X)) - 8;
+      var tipY = topY + (y - topY) * Math.min(1, t * 2);
+      ctx.strokeStyle = "#b3540a"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(x, topY - 16); ctx.lineTo(x, tipY); ctx.stroke();
+      ctx.fillStyle = "#b3540a"; ctx.fillRect(x - 14, topY - 24, 28, 9);
+      if (t > 0.5) { // core sample rising
+        var coreY = y - (y - topY) * ((t - 0.5) * 2);
+        ctx.fillStyle = "#fdfdfd"; ctx.strokeStyle = "#2c6a86"; ctx.lineWidth = 1.5;
+        ctx.fillRect(x - 6, coreY - 26, 12, 26); ctx.strokeRect(x - 6, coreY - 26, 12, 26);
+        ctx.fillStyle = "#a9d6ea"; ctx.fillRect(x - 6, coreY - 12, 12, 5);
+        label("core sample", x + 12, coreY - 12);
+      }
+      if (t >= 1 && now - drillAnim.start > drillAnim.dur + 1600) drillAnim = null;
+    }
+  }
+
+  function frame(now) { draw(now); if (!reduced) requestAnimationFrame(frame); }
+
+  document.getElementById("deposit-btn").addEventListener("click", function () { deposit(); draw(performance.now()); });
+  document.getElementById("advance-btn").addEventListener("click", function () { advance(); draw(performance.now()); });
+  document.getElementById("drill-btn").addEventListener("click", function () { drill(); draw(performance.now()); });
+  document.getElementById("reset-btn").addEventListener("click", reset);
+  els.select.addEventListener("change", function () {
+    var c = selected();
+    if (c) setStatus("Status: selected " + c.id + " (" + c.state + ", " + c.size +
+                     " GB, depth " + Math.round(c.depth) + " m).");
+    draw(performance.now());
+  });
+  els.pattern.addEventListener("change", function () {
+    setStatus("Status: access pattern set to " +
+      els.pattern.options[els.pattern.selectedIndex].textContent +
+      "; cost counters will follow it on the next advance.");
+    updateCounters();
+  });
+
+  document.addEventListener("keydown", function (e) {
+    var tag = (e.target && e.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
+    var k = e.key.toLowerCase();
+    if (tag === "SELECT" && k !== "[" && k !== "]") return;
+    if (k === "d") deposit();
+    else if (k === "a") advance();
+    else if (k === "c") drill();
+    else if (k === "[" || k === "]") {
+      var i = els.select.selectedIndex + (k === "]" ? 1 : -1);
+      if (i >= 0 && i < els.select.options.length) {
+        els.select.selectedIndex = i;
+        els.select.dispatchEvent(new Event("change"));
+      }
+    } else return;
+    draw(performance.now());
+  });
+
+  reset();
+  els.loading.remove();
+  if (!reduced) requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
